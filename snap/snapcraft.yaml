@@ -42,6 +42,13 @@ parts:
       "${CRAFT_STAGE}/bin/uv" generate-shell-completion bash > "${CRAFT_PART_INSTALL}/uv-completion.bash"
       echo 'complete -F _uv -o bashdefault -o default astral-uv.uv' >> "${CRAFT_PART_INSTALL}/uv-completion.bash"
       echo 'complete -F _uv -o bashdefault -o default uv' >> "${CRAFT_PART_INSTALL}/uv-completion.bash"
+  wrapper:
+    # Runs uv unconfined so spawned processes don't inherit the snap's
+    # AppArmor label. See https://github.com/lengau/uv-snap/issues/24
+    plugin: nil
+    source: snap/local
+    override-build: |
+      install -Dm755 "${CRAFT_PART_SRC}/uv.wrapper" "${CRAFT_PART_INSTALL}/bin/uv.wrapper"
   license:
     plugin: dump
     source: .
@@ -50,11 +57,11 @@ parts:
       "*": usr/share/doc/uv/
 apps:
   uv:
-    command: bin/uv
+    command: bin/uv.wrapper uv
     environment:
       PATH: $SNAP/bin:$SNAP/usr/bin:$PATH
     completer: uv-completion.bash
   uvx:
-    command: bin/uvx
+    command: bin/uv.wrapper uvx
     environment:
       PATH: $SNAP/bin:$SNAP/usr/bin:$PATH
