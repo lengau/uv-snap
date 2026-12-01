@@ -23,11 +23,11 @@ jobs:
     steps:
       - name: Get architectures
         id: arch
-        uses: snapcrafters/ci/get-architectures@main
+        uses: snapcrafters/ci/get-architectures@9939932ba08b363c5c223bc6edd9650023bf153f # main
 
       - name: Parse snapcraft.yaml
         id: snapcraft-yaml
-        uses: snapcrafters/ci/parse-snapcraft-yaml@main
+        uses: snapcrafters/ci/parse-snapcraft-yaml@9939932ba08b363c5c223bc6edd9650023bf153f # main
 
       - name: Install dependencies
         run: sudo apt-get update && sudo apt-get install -y python3-launchpadlib
@@ -48,11 +48,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout the source
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Parse snapcraft.yaml
         id: snapcraft-yaml
-        uses: snapcrafters/ci/parse-snapcraft-yaml@main
+        uses: snapcrafters/ci/parse-snapcraft-yaml@9939932ba08b363c5c223bc6edd9650023bf153f # main
 
       - name: Check for existing call for testing issue
         id: existing
@@ -70,7 +70,7 @@ jobs:
 
       - name: 📣 Create call for testing
         if: steps.existing.outputs.exists != 'true'
-        uses: snapcrafters/ci/call-for-testing@main
+        uses: snapcrafters/ci/call-for-testing@9939932ba08b363c5c223bc6edd9650023bf153f # main
         with:
           architectures: ${{ needs.check-builds.outputs.architectures }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
