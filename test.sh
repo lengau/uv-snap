@@ -16,6 +16,30 @@ test_install(){
     rm -rf $(pwd) &
 }
 
+test_unconfined_children(){
+    # Processes spawned by uv must not inherit the snap's AppArmor label.
+    # See https://github.com/lengau/uv-snap/issues/24
+    echo -e "::group::\e[32mBASIC\e[0m: Spawned processes are unconfined"
+    local attr=/proc/self/attr/current
+    [[ -e /proc/self/attr/apparmor/current ]] && attr=/proc/self/attr/apparmor/current
+    local label
+    label=$(astral-uv.uv run --no-project sh -c "cat $attr" | tr -d '\0')
+    echo "Label of process spawned by uv: ${label}"
+    [[ "${label}" == "unconfined" ]]
+
+    # ruff is a strictly-confined snap. Redirecting its output fails with
+    # "bad file descriptor" if the file was opened under uv's label.
+    snap list ruff > /dev/null 2>&1 || sudo snap install ruff
+    local out_dir
+    out_dir=$(mktemp --directory --tmpdir="${HOME}")
+    astral-uv.uv run --no-project sh -c "ruff --version > '${out_dir}/ruff-version.txt'"
+    grep -q '^ruff ' "${out_dir}/ruff-version.txt"
+    rm -rf "${out_dir}"
+    echo -e "::endgroup::"
+}
+
+test_unconfined_children
+
 test_install cryptography pydantic numpy pendulum pillow pandas
 test_install poetry hatch hatchling
 test_install craft-cli craft-archives craft-application craft-grammar

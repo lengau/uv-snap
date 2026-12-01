@@ -17,6 +17,10 @@ jobs:
     steps:
       - name: 🧪 Build snap on amd64
         uses: snapcrafters/ci/test-snap-build@main
+        with:
+          install: true
+      - name: 🧪 Run tests
+        run: ./test.sh
 
   build-arm:
     name: 🧪 Build snap on arm64
@@ -24,3 +28,7 @@ jobs:
     steps:
       - name: 🧪 Build snap on arm64
         uses: snapcrafters/ci/test-snap-build@main
+        with:
+          install: true
+      - name: 🧪 Run tests
+        run: ./test.sh
