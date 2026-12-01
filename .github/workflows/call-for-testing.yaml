@@ -19,7 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       ready: ${{ steps.check.outputs.ready }}
-      architectures: ${{ steps.arch.outputs.architectures }}
+      revisions: ${{ steps.check.outputs.revisions }}
+      table: ${{ steps.check.outputs.table }}
     steps:
       - name: Get architectures
         id: arch
@@ -37,6 +38,7 @@ jobs:
         env:
           SNAP_PATH: ~lengau/uv-snap/+snap/uv-candidate
           SNAP_NAME: ${{ steps.snapcraft-yaml.outputs.snap-name }}
+          EXPECTED_VERSION: ${{ steps.snapcraft-yaml.outputs.version }}
           ARCHITECTURES: ${{ steps.arch.outputs.architectures }}
         run: python3 .github/scripts/check_launchpad_builds.py
 
@@ -44,11 +46,12 @@ jobs:
     name: 📣 Create call for testing
     needs: check-builds
     if: needs.check-builds.outputs.ready == 'true'
-    environment: "Candidate Branch"
     runs-on: ubuntu-latest
     steps:
       - name: Checkout the source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
 
       - name: Parse snapcraft.yaml
         id: snapcraft-yaml
@@ -70,8 +73,68 @@ jobs:
 
       - name: 📣 Create call for testing
         if: steps.existing.outputs.exists != 'true'
-        uses: snapcrafters/ci/call-for-testing@9939932ba08b363c5c223bc6edd9650023bf153f # main
-        with:
-          architectures: ${{ needs.check-builds.outputs.architectures }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          store-token: ${{ secrets.SNAP_STORE_STABLE }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SNAP_NAME: ${{ steps.snapcraft-yaml.outputs.snap-name }}
+          VERSION: ${{ steps.snapcraft-yaml.outputs.version }}
+          REVISIONS: ${{ needs.check-builds.outputs.revisions }}
+          REV_TABLE: ${{ needs.check-builds.outputs.table }}
+          CHANNEL: latest/candidate
+          PROMOTION_CHANNEL: latest/stable
+        run: |
+          gh label create testing \
+            --repo "$GITHUB_REPOSITORY" \
+            --description "Call for testing" \
+            --color "fbca04" \
+            --force || true
+
+          BODY=$(cat <<EOF
+          A new version (${VERSION}) of \`${SNAP_NAME}\` was just uploaded to \`${CHANNEL}\` [in the Snap Store](https://snapcraft.io/${SNAP_NAME}). The following revisions are available:
+
+          ${REV_TABLE}
+
+          ## How to test it manually
+
+          1. Refresh to \`${CHANNEL}\`:
+
+          \`\`\`shell
+          sudo snap refresh ${SNAP_NAME} --channel ${CHANNEL}
+          \`\`\`
+
+          2. Verify \`uv\` and \`uvx\` work as expected:
+
+          \`\`\`shell
+          uv --version
+          uvx --version
+          uv run --no-project python3 -c "print('ok')"
+          \`\`\`
+
+          3. Comment below with your results and include the output of:
+
+          \`\`\`shell
+          snap version; lscpu | grep Architecture; snap info ${SNAP_NAME} | grep installed
+          \`\`\`
+
+          ## How to release it
+
+          Maintainers can promote this to stable by commenting \`/promote <rev>[,<rev>] ${PROMOTION_CHANNEL} [done]\`.
+
+          > For example
+          >
+          > - To promote a single revision, run \`/promote <rev> ${PROMOTION_CHANNEL}\`
+          > - To promote multiple revisions, run \`/promote <rev>,<rev> ${PROMOTION_CHANNEL}\`
+          > - To promote a revision and close the issue, run \`/promote <rev>,<rev> ${PROMOTION_CHANNEL} done\`
+
+          You can promote all revisions currently on \`${CHANNEL}\` with:
+
+          \`\`\`
+          /promote ${REVISIONS} ${PROMOTION_CHANNEL} done
+          \`\`\`
+          EOF
+          )
+
+          gh issue create \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Call for testing \`${SNAP_NAME}\` (${VERSION}) on channel \`${CHANNEL}\`" \
+            --label testing \
+            --body "$BODY"
