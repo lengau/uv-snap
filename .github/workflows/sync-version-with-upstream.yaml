@@ -22,14 +22,16 @@ jobs:
     steps:
       - name: 🔄 Sync version with upstream
         uses: snapcrafters/ci/sync-version@main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           branch: ${{ github.ref }}
           update-script: |
             VERSION=$(
-              curl -sL https://api.github.com/repos/astral-sh/uv/releases/latest | jq -r .tag_name | tr -d "v"
+              gh release view --repo astral-sh/uv --json tagName --jq '.tagName | ltrimstr("v")'
             )
-            if [[ -z "${VERSION}" ]]; then
-              exit
+            if [[ -z "${VERSION}" || "${VERSION}" == "null" ]]; then
+              exit 1
             fi
             sed -i 's/^\(version: \).*$/\1'"$VERSION"'/' snap/snapcraft.yaml
