@@ -29,7 +29,7 @@ test_unconfined_children(){
 
     # ruff is a strictly-confined snap. Redirecting its output fails with
     # "bad file descriptor" if the file was opened under uv's label.
-    snap install ruff
+    snap list ruff > /dev/null 2>&1 || sudo snap install ruff
     local out_dir
     out_dir=$(mktemp --directory --tmpdir="${HOME}")
     astral-uv.uv run --no-project sh -c "ruff --version > '${out_dir}/ruff-version.txt'"
