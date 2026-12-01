@@ -1,0 +1,77 @@
+name: Call for testing
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check-builds:
+    name: 🔍 Check Launchpad builds
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+      architectures: ${{ steps.arch.outputs.architectures }}
+    steps:
+      - name: Get architectures
+        id: arch
+        uses: snapcrafters/ci/get-architectures@9939932ba08b363c5c223bc6edd9650023bf153f # main
+
+      - name: Parse snapcraft.yaml
+        id: snapcraft-yaml
+        uses: snapcrafters/ci/parse-snapcraft-yaml@9939932ba08b363c5c223bc6edd9650023bf153f # main
+
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y python3-launchpadlib
+
+      - name: Check Launchpad build and upload status
+        id: check
+        env:
+          SNAP_PATH: ~lengau/uv-snap/+snap/uv-candidate
+          SNAP_NAME: ${{ steps.snapcraft-yaml.outputs.snap-name }}
+          ARCHITECTURES: ${{ steps.arch.outputs.architectures }}
+        run: python3 .github/scripts/check_launchpad_builds.py
+
+  call-for-testing:
+    name: 📣 Create call for testing
+    needs: check-builds
+    if: needs.check-builds.outputs.ready == 'true'
+    environment: "Candidate Branch"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Parse snapcraft.yaml
+        id: snapcraft-yaml
+        uses: snapcrafters/ci/parse-snapcraft-yaml@9939932ba08b363c5c223bc6edd9650023bf153f # main
+
+      - name: Check for existing call for testing issue
+        id: existing
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SNAP_NAME: ${{ steps.snapcraft-yaml.outputs.snap-name }}
+          VERSION: ${{ steps.snapcraft-yaml.outputs.version }}
+        run: |
+          if gh issue list --repo "$GITHUB_REPOSITORY" --state open --label testing --json body --jq '.[].body' | grep -Fq "A new version (${VERSION}) of \`${SNAP_NAME}\`"; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Call for testing issue already exists for ${SNAP_NAME} ${VERSION}."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 📣 Create call for testing
+        if: steps.existing.outputs.exists != 'true'
+        uses: snapcrafters/ci/call-for-testing@9939932ba08b363c5c223bc6edd9650023bf153f # main
+        with:
+          architectures: ${{ needs.check-builds.outputs.architectures }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          store-token: ${{ secrets.SNAP_STORE_STABLE }}
