@@ -1,0 +1,30 @@
+#!/bin/sh
+# Usage: uv.wrapper <uv|uvx> [args...]
+#
+# snapd gives classic snaps a complain-mode (log-only) AppArmor profile whose
+# label is inherited by everything uv spawns (e.g. `uv run`). If one of those
+# processes talks to a confined snap (D-Bus, or output redirected into a snap
+# command), the other side rejects the peer labelled `snap.astral-uv.*`
+# (issue #24, LP: #1849753). Arm AppArmor's onexec transition so uv, and
+# everything it spawns, runs unconfined as it would outside the snap.
+# Only act under our own complain-mode label; ignore any failure (e.g. on
+# hosts without AppArmor).
+
+tool="$1"
+shift
+
+if [ -e /proc/self/attr/apparmor/current ]; then
+    ATTR_DIR=/proc/self/attr/apparmor
+else
+    ATTR_DIR=/proc/self/attr
+fi
+LABEL=
+{ read -r LABEL < "$ATTR_DIR/current"; } 2>/dev/null || :
+case "$LABEL" in
+    "snap.${SNAP_INSTANCE_NAME:-astral-uv}."*" (complain)")
+        { printf 'exec unconfined' > "$ATTR_DIR/exec"; } 2>/dev/null || :
+        ;;
+esac
+unset ATTR_DIR LABEL
+
+exec "$SNAP/bin/$tool" "$@"
