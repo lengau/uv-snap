@@ -29,6 +29,24 @@ jobs:
         git config --global user.email "bot@bot.bot"
 
         git merge origin/candidate -s ort -X ours -m 'chore: merge candidate to candidate-armhf'
+    # candidate-armhf carries a static `version:` in snap/snapcraft.yaml. When it
+    # has diverged from the merge base, candidate's version bumps conflict with
+    # it on every sync and `-X ours` would keep the stale armhf value forever
+    # (candidate-armhf was stuck on 0.12.21 this way). Take candidate's version
+    # explicitly after the merge instead.
+    - name: Take version from candidate
+      run: |
+        candidate_version=$(git show origin/candidate:snap/snapcraft.yaml | sed -n 's/^version: //p' | head -n 1)
+        if [ -z "${candidate_version}" ]; then
+          echo "No static version in candidate snap/snapcraft.yaml, nothing to sync."
+          exit 0
+        fi
+        sed -i "s/^version: .*/version: ${candidate_version}/" snap/snapcraft.yaml
+        if git diff --quiet -- snap/snapcraft.yaml; then
+          echo "Version is already ${candidate_version}."
+        else
+          git commit -am "chore: set astral-uv version to ${candidate_version} from candidate"
+        fi
         git push
   sync-edge:
     name: 🔄 Sync candidate branch to edge
